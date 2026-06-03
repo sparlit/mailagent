@@ -3,6 +3,7 @@ import json
 from logging.handlers import RotatingFileHandler
 import sys
 import os
+from . import config
 
 __all__ = ['setup_logging']
 
@@ -24,7 +25,7 @@ def setup_logging(log_file='mailagent.log'):
     # Use log level from config
     try:
         level = getattr(logging, config.LOG_LEVEL)
-    except AttributeError:
+    except (AttributeError, NameError):
         level = logging.INFO
     logger.setLevel(level)
 

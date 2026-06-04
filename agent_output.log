@@ -1,0 +1,28 @@
+2026-06-04 13:12:02,690 - WARNING - Failed to initialize Gmail account {'credentials': 'credentials.json', 'token': 'token.json'}, falling back to MockGmailClient for DRY_RUN: Credentials file not found at credentials.json
+2026-06-04 13:12:02,690 - INFO - Initialized MockGmailClient for mock_token@example.com
+2026-06-04 13:12:02,691 - ERROR - Ensure 'credentials.json' exists in the root or is provided via GMAIL_CREDENTIALS_CREDENTIALS_JSON env var.
+2026-06-04 13:12:02,699 - INFO - Fallback ML model trained successfully.
+2026-06-04 13:12:02,699 - INFO - Starting Dashboard thread on port 5000...
+2026-06-04 13:12:02,700 - INFO - Starting MailAgent loop (Dry Run: True)...
+2026-06-04 13:12:02,700 - INFO - Reloading rules from rules.json
+2026-06-04 13:12:02,705 - INFO - Fallback ML model trained successfully.
+ * Serving Flask app 'src.dashboard'
+ * Debug mode: off
+2026-06-04 13:12:02,706 - INFO - Checking for unread messages in account: mock_token@example.com
+2026-06-04 13:12:02,706 - INFO - Found 3 unread messages in mock_token@example.com
+2026-06-04 13:12:02,710 - INFO - Message mock_msg_1 in mock_token@example.com classified as: INBOX with actions: []
+2026-06-04 13:12:02,711 - INFO - [31m[1mWARNING: This is a development server. Do not use it in a production deployment. Use a production WSGI server instead.[0m
+ * Running on all addresses (0.0.0.0)
+ * Running on http://127.0.0.1:5000
+ * Running on http://192.168.0.2:5000
+2026-06-04 13:12:02,711 - INFO - [33mPress CTRL+C to quit[0m
+2026-06-04 13:12:02,713 - INFO - Message mock_msg_2 in mock_token@example.com classified as: INBOX with actions: []
+2026-06-04 13:12:02,715 - INFO - Message mock_msg_3 in mock_token@example.com classified as: INBOX with actions: []
+2026-06-04 13:12:02,718 - INFO - Finished processing message mock_msg_1
+2026-06-04 13:12:02,721 - INFO - Finished processing message mock_msg_2
+2026-06-04 13:12:02,723 - INFO - Finished processing message mock_msg_3
+2026-06-04 13:12:02,724 - INFO - Sleeping for 1800 seconds...
+2026-06-04 13:12:16,401 - INFO - 127.0.0.1 - - [04/Jun/2026 13:12:16] "GET /health HTTP/1.1" 200 -
+2026-06-04 13:13:05,743 - INFO - 127.0.0.1 - - [04/Jun/2026 13:13:05] "GET / HTTP/1.1" 200 -
+2026-06-04 13:13:31,882 - INFO - 127.0.0.1 - - [04/Jun/2026 13:13:31] "GET / HTTP/1.1" 200 -
+2026-06-04 13:13:44,361 - INFO - Interrupt received, shutting down gracefully...

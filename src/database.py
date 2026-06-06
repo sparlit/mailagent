@@ -5,12 +5,24 @@ __all__ = ['Database']
 
 class Database:
     def __init__(self, db_path='processed_messages.db'):
+        """
+        Initialize the Database handler.
+
+        Args:
+            db_path (str): Path to the SQLite database file. Defaults to 'processed_messages.db'.
+        """
         self.db_path = db_path
         self._lock = threading.Lock()
         self._init_db()
 
     def _get_connection(self):
-        """Helper to get connection, handles :memory: for tests."""
+        """
+        Helper to get a database connection. Handles :memory: for tests by maintaining
+         a persistent connection for the instance.
+
+        Returns:
+            sqlite3.Connection: A connection to the database.
+        """
         if self.db_path == ':memory:':
             if not hasattr(self, '_memory_conn'):
                 self._memory_conn = sqlite3.connect(':memory:', check_same_thread=False)
@@ -19,9 +31,8 @@ class Database:
 
     def _init_db(self):
         """
-        Ensure the SQLite database at self.db_path contains the required schema for the application.
-        
-        Creates the `processed_messages` table (columns: `message_id`, `account_email`, `processed_at` with a default of the current timestamp) with a composite primary key on `(message_id, account_email)`, and the `stats` table (columns: `account_email`, `action`, `category`, `count` with default 0) with a composite primary key on `(account_email, action, category)`. The operation is performed under the instance lock and commits any schema changes.
+        Ensure the SQLite database contains the required schema.
+        Creates tables: processed_messages, stats, and activity_log if they don't exist.
         """
         with self._lock:
             conn = self._get_connection()
@@ -60,14 +71,14 @@ class Database:
 
     def is_processed(self, message_id, account_email):
         """
-        Determine whether a specific message has already been recorded as processed for the given account.
+        Check if a message has already been processed for a given account.
         
-        Parameters:
-            message_id (str): The unique identifier of the message to check.
-            account_email (str): The account email associated with the message.
-        
+        Args:
+            message_id (str): The unique Gmail message ID.
+            account_email (str): The email address of the account.
+
         Returns:
-            True if a record exists for the given message_id and account_email, False otherwise.
+            bool: True if processed, False otherwise.
         """
         with self._lock:
             conn = self._get_connection()
@@ -82,6 +93,13 @@ class Database:
                     conn.close()
 
     def mark_as_processed(self, message_id, account_email):
+        """
+        Record a message as processed.
+
+        Args:
+            message_id (str): The unique Gmail message ID.
+            account_email (str): The email address of the account.
+        """
         with self._lock:
             conn = self._get_connection()
             try:
@@ -95,6 +113,14 @@ class Database:
                     conn.close()
 
     def record_stat(self, account_email, action, category):
+        """
+        Increment the count for a given action and category for an account.
+
+        Args:
+            account_email (str): The email address of the account.
+            action (str): The action performed.
+            category (str): The classification category.
+        """
         with self._lock:
             conn = self._get_connection()
             try:
@@ -109,40 +135,62 @@ class Database:
                     conn.close()
 
     def get_stats(self):
+        """
+        Retrieve all action statistics.
+
+        Returns:
+            list: A list of tuples (account_email, action, category, count).
+        """
         with self._lock:
             conn = self._get_connection()
             try:
                 cursor = conn.execute('SELECT account_email, action, category, count FROM stats')
                 return cursor.fetchall()
-
-    def record_activity(self, account_email, message_id, action, category):
-        """
-        Log an action performed on a message to the activity_log table.
-        """
             finally:
                 if self.db_path != ':memory:':
                     conn.close()
 
     def log_activity(self, account_email, message_id, action, category):
+        """
+        Log a specific agent action to the activity log.
+
+        Args:
+            account_email (str): The email address of the account.
+            message_id (str): The unique Gmail message ID.
+            action (str): The action performed.
+            category (str): The classification category.
+        """
         with self._lock:
             conn = self._get_connection()
             try:
-
-    def log_activity(self, account_email, message_id, action, category):
-        with self._lock:
-            with sqlite3.connect(self.db_path) as conn:
                 conn.execute('''
                     INSERT INTO activity_log (account_email, message_id, action, category)
                     VALUES (?, ?, ?, ?)
                 ''', (account_email, message_id, action, category))
                 conn.commit()
+            finally:
+                if self.db_path != ':memory:':
+                    conn.close()
+
+    def record_activity(self, account_email, message_id, action, category):
+        """
+        Alias for log_activity to maintain backward compatibility.
+        """
+        self.log_activity(account_email, message_id, action, category)
 
     def get_recent_activity(self, limit=10):
         """
-        Retrieve the most recent logged activities.
+        Retrieve the most recent activity logs.
+
+        Args:
+            limit (int): Maximum number of records to return.
+
+        Returns:
+            list: A list of tuples containing activity data.
         """
         with self._lock:
-            with sqlite3.connect(self.db_path) as conn:
+            conn = self._get_connection()
+            try:
                 cursor = conn.execute('''
                     SELECT account_email, message_id, action, category, timestamp
                     FROM activity_log
@@ -154,34 +202,19 @@ class Database:
                 if self.db_path != ':memory:':
                     conn.close()
 
-    def get_recent_activity(self, limit=10):
+    def cleanup_old_data(self, days=30):
+        """
+        Delete processed messages and activity logs older than the specified days.
+
+        Args:
+            days (int): Retention period in days.
+        """
         with self._lock:
             conn = self._get_connection()
             try:
-                cursor = conn.execute('''
-                    SELECT account_email, message_id, action, category, timestamp
-                    FROM activity_log
-                    ORDER BY timestamp DESC
-                    LIMIT ?
-                ''', (limit,))
-                return cursor.fetchall()
-            finally:
-                if self.db_path != ':memory:':
-                    conn.close()
-
-    def get_recent_activity(self, limit=10):
-        with self._lock:
-            with sqlite3.connect(self.db_path) as conn:
-                cursor = conn.execute('''
-                    SELECT account_email, message_id, action, category, timestamp
-                    FROM activity_log
-                    ORDER BY timestamp DESC LIMIT ?
-                ''', (limit,))
-                return cursor.fetchall()
-
-    def cleanup_old_data(self, days=30):
-        with self._lock:
-            with sqlite3.connect(self.db_path) as conn:
                 conn.execute("DELETE FROM activity_log WHERE timestamp < datetime('now', '-' || ? || ' days')", (days,))
                 conn.execute("DELETE FROM processed_messages WHERE processed_at < datetime('now', '-' || ? || ' days')", (days,))
                 conn.commit()
+            finally:
+                if self.db_path != ':memory:':
+                    conn.close()

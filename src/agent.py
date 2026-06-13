@@ -38,13 +38,14 @@ class MailAgent:
         """
         Perform mailbox actions for a message and record corresponding statistics.
         
-        Each action in `actions` is applied to the message identified by `msg_id` using `client`. When `self.dry_run` is true, actions are not performed and are only logged. Supported actions: 'trash', 'label', 'mark_read', 'archive', 'star', 'unstar', 'mark_important'. After each attempted action a statistic is recorded in `self.db`. Exceptions raised while performing an individual action are caught and logged; they do not stop processing remaining actions.
+        Each action in `actions` is applied to the message identified by `msg_id` using `client`. When `self.dry_run` is true, actions are not performed and are only logged. Supported actions: 'trash', 'label', 'mark_read', 'archive', 'star', 'unstar', 'mark_important', 'mark_unimportant'. After each attempted action a statistic is recorded in `self.db`. Exceptions raised while performing an individual action are caught and logged; they do not stop processing remaining actions.
         
         Parameters:
             client: Gmail client instance used to perform mailbox operations and providing `email_address`.
             msg_id (str): Identifier of the message to act on.
             category (str): Category/label name used when applying a 'label' action and recorded with stats.
             actions (Iterable[str]): Sequence of action names to execute, evaluated in order.
+            message_context (Optional[Dict[str, Any]]): Optional dictionary containing the full message data.
         """
         for action in actions:
             try:
@@ -72,6 +73,9 @@ class MailAgent:
                     elif action == 'mark_important':
                         client.mark_important(msg_id)
                         logging.info(f"Action 'mark_important' executed for {msg_id}")
+                    elif action == 'mark_unimportant':
+                        client.mark_unimportant(msg_id)
+                        logging.info(f"Action 'mark_unimportant' executed for {msg_id}")
                     elif action.startswith('forward:'):
                         to_email = action.split(':', 1)[1]
                         client.forward_message(msg_id, to_email)
@@ -83,17 +87,13 @@ class MailAgent:
                 # Record statistic and activity log
                 self.db.record_stat(client.email_address, action, category)
                 self.db.record_activity(client.email_address, msg_id, action, category)
-                # Record statistic and log activity
-                self.db.record_stat(client.email_address, action, category)
-                self.db.log_activity(client.email_address, msg_id, action, category)
             except Exception as e:
                 logging.error(f"Failed to execute action {action} on {msg_id}: {e}")
 
     def _get_templates(self) -> Dict[str, Any]:
-        """Load templates with simple caching."""
+        """Load templates from filesystem with simple 60-second caching."""
         templates_path = 'templates/replies.json'
         now = time.time()
-        # Cache for 60 seconds
         if self._templates_cache is None or (now - self._templates_last_loaded > 60):
             if os.path.exists(templates_path):
                 try:
@@ -108,7 +108,15 @@ class MailAgent:
         return self._templates_cache or {}
 
     def _handle_reply_action(self, client: GmailClient, msg_id: str, template_id: str, message_context: Optional[Dict[str, Any]] = None) -> None:
-        """Helper to load template and send reply."""
+        """
+        Helper to load template and send reply.
+
+        Parameters:
+            client: Gmail client instance used to send the reply.
+            msg_id (str): Identifier of the message to reply to.
+            template_id (str): Key of the reply template in the templates file.
+            message_context (Optional[Dict[str, Any]]): Optional dictionary containing the full message data.
+        """
         try:
             templates = self._get_templates()
             template = templates.get(template_id)
@@ -182,17 +190,14 @@ class MailAgent:
 
                     # Implement MAX_MESSAGES_PER_CYCLE limit
                     limit = config.MAX_MESSAGES_PER_CYCLE
-                    if len(messages) > limit:
-                        logging.warning(f"Found {len(messages)} messages for {client.email_address}, but limiting to {limit} per cycle.")
+                    count = len(messages)
+                    if count > limit:
+                        logging.warning(f"Found {count} messages for {client.email_address}, but limiting to {limit} per cycle.")
                         messages = messages[:limit]
+                    else:
+                        logging.info(f"Found {count} unread messages in {client.email_address}")
 
-                    logging.info(f"Found {len(messages)} unread messages in {client.email_address}")
-                    # Limit processing to MAX_MESSAGES_PER_CYCLE
-                    to_process = messages[:config.MAX_MESSAGES_PER_CYCLE]
-                    if len(messages) > config.MAX_MESSAGES_PER_CYCLE:
-                        logging.info(f"Limiting processing to first {config.MAX_MESSAGES_PER_CYCLE} messages for {client.email_address}")
-
-                    for msg in to_process:
+                    for msg in messages:
                         all_tasks.append(executor.submit(self.process_message, client, msg))
                 except Exception as e:
                     logging.error(f"Error listing messages for {client.email_address}: {e}")

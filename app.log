@@ -1,0 +1,27 @@
+2026-06-14 13:13:19,106 - WARNING - Failed to initialize Gmail account {'credentials': 'credentials.json', 'token': 'token.json'}, falling back to MockGmailClient for DRY_RUN: Credentials file not found at credentials.json
+2026-06-14 13:13:19,107 - INFO - Initialized MockGmailClient for mock_token@example.com
+2026-06-14 13:13:19,108 - INFO - Starting Dashboard thread on port 5000...
+2026-06-14 13:13:19,108 - INFO - Starting MailAgent loop (Dry Run: True)...
+2026-06-14 13:13:19,109 - INFO - Reloading rules from rules.json
+ * Serving Flask app 'src.dashboard'
+ * Debug mode: off
+2026-06-14 13:13:19,112 - INFO - [31m[1mWARNING: This is a development server. Do not use it in a production deployment. Use a production WSGI server instead.[0m
+ * Running on all addresses (0.0.0.0)
+ * Running on http://127.0.0.1:5000
+ * Running on http://192.168.0.2:5000
+2026-06-14 13:13:19,112 - INFO - [33mPress CTRL+C to quit[0m
+2026-06-14 13:13:19,112 - INFO - Checking for unread messages in account: mock_token@example.com
+2026-06-14 13:13:19,112 - INFO - Found 3 unread messages in mock_token@example.com
+2026-06-14 13:13:19,114 - INFO - Message mock_msg_1 already processed for mock_token@example.com. Skipping.
+2026-06-14 13:13:19,115 - INFO - Message mock_msg_2 already processed for mock_token@example.com. Skipping.
+2026-06-14 13:13:19,115 - INFO - Message mock_msg_3 already processed for mock_token@example.com. Skipping.
+2026-06-14 13:13:19,116 - INFO - Sleeping for 5 seconds...
+2026-06-14 13:13:24,116 - INFO - Reloading rules from rules.json
+2026-06-14 13:13:24,118 - INFO - Checking for unread messages in account: mock_token@example.com
+2026-06-14 13:13:24,118 - INFO - Found 3 unread messages in mock_token@example.com
+2026-06-14 13:13:24,120 - INFO - Message mock_msg_1 already processed for mock_token@example.com. Skipping.
+2026-06-14 13:13:24,120 - INFO - Message mock_msg_2 already processed for mock_token@example.com. Skipping.
+2026-06-14 13:13:24,121 - INFO - Message mock_msg_3 already processed for mock_token@example.com. Skipping.
+2026-06-14 13:13:24,122 - INFO - Sleeping for 5 seconds...
+2026-06-14 13:13:26,712 - INFO - 127.0.0.1 - - [14/Jun/2026 13:13:26] "GET / HTTP/1.1" 200 -
+2026-06-14 13:13:26,753 - INFO - Interrupt received, shutting down gracefully...

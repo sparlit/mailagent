@@ -3,6 +3,7 @@ import json
 from logging.handlers import RotatingFileHandler
 import sys
 import os
+from . import config
 
 __all__ = ['setup_logging']
 
@@ -20,6 +21,9 @@ class JsonFormatter(logging.Formatter):
 
 def setup_logging(log_file='mailagent.log'):
     logger = logging.getLogger()
+    # Remove existing handlers if any
+    for handler in logger.handlers[:]:
+        logger.removeHandler(handler)
 
     # Use log level from config
     try:

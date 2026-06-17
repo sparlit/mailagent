@@ -1,0 +1,23 @@
+2026-06-17 13:39:23,496 - INFO - Interrupt received, shutting down gracefully...
+2026-06-17 13:39:25,804 - WARNING - Failed to initialize Gmail account {'credentials': 'credentials.json', 'token': 'token.json'}, falling back to MockGmailClient for DRY_RUN: Credentials file not found at credentials.json
+2026-06-17 13:39:25,805 - INFO - Initialized MockGmailClient for mock_token@example.com
+2026-06-17 13:39:25,805 - ERROR - Ensure 'credentials.json' exists in the root or is provided via GMAIL_CREDENTIALS_CREDENTIALS_JSON env var.
+2026-06-17 13:39:25,813 - INFO - Fallback ML model trained successfully.
+2026-06-17 13:39:25,814 - INFO - Starting Dashboard thread on port 5000...
+2026-06-17 13:39:25,814 - INFO - Starting MailAgent loop (Dry Run: True)...
+2026-06-17 13:39:25,815 - INFO - Reloading rules from rules.json
+ * Serving Flask app 'src.dashboard'
+ * Debug mode: off
+2026-06-17 13:39:25,832 - INFO - Fallback ML model trained successfully.
+2026-06-17 13:39:25,835 - INFO - [31m[1mWARNING: This is a development server. Do not use it in a production deployment. Use a production WSGI server instead.[0m
+ * Running on all addresses (0.0.0.0)
+ * Running on http://127.0.0.1:5000
+ * Running on http://192.168.0.2:5000
+2026-06-17 13:39:25,835 - INFO - [33mPress CTRL+C to quit[0m
+2026-06-17 13:39:25,836 - INFO - Checking for unread messages in account: mock_token@example.com
+2026-06-17 13:39:25,837 - INFO - Message mock_msg_1 already processed for mock_token@example.com. Skipping.
+2026-06-17 13:39:25,838 - INFO - Message mock_msg_2 already processed for mock_token@example.com. Skipping.
+2026-06-17 13:39:25,839 - INFO - Message mock_msg_3 already processed for mock_token@example.com. Skipping.
+2026-06-17 13:39:25,840 - INFO - Sleeping for 1800 seconds...
+2026-06-17 13:39:28,444 - INFO - 127.0.0.1 - - [17/Jun/2026 13:39:28] "GET /health HTTP/1.1" 200 -
+2026-06-17 13:40:14,731 - INFO - 127.0.0.1 - - [17/Jun/2026 13:40:14] "GET / HTTP/1.1" 200 -

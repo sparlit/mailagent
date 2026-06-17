@@ -16,7 +16,7 @@ HTML_TEMPLATE = '''
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <style>
         body { font-family: sans-serif; margin: 40px; }
-        table { border-collapse: collapse; width: 100%; }
+        table { border-collapse: collapse; width: 100%; margin-bottom: 30px; }
         th, td { text-align: left; padding: 8px; border-bottom: 1px solid #ddd; }
         tr:hover { background-color: #f5f5f5; }
         .stats-container { margin-top: 20px; }
@@ -29,7 +29,7 @@ HTML_TEMPLATE = '''
         Monitoring <strong>{{ accounts_count }}</strong> unique Gmail accounts. | Status: <span style="color: green;">Healthy</span>
     </div>
 
-    <div style="display: flex; flex-wrap: wrap; gap: 20px;">
+    <div style="display: flex; flex-wrap: wrap; gap: 20px; margin-bottom: 40px;">
         <div style="flex: 1; min-width: 300px;">
             <canvas id="actionChart"></canvas>
         </div>
@@ -37,38 +37,9 @@ HTML_TEMPLATE = '''
             <canvas id="categoryChart"></canvas>
         </div>
     </div>
-    <div class="stats-container">
-        <h2>Recent Activity</h2>
-        <table>
-            <tr>
-                <th>Time</th>
-                <th>Account</th>
-                <th>Message ID</th>
-                <th>Action</th>
-                <th>Category</th>
-            </tr>
-            {% for act in recent_activity %}
-            <tr>
-                <td>{{ act[4] }}</td>
-                <td>{{ act[0] }}</td>
-                <td>{{ act[1] }}</td>
-                <td>{{ act[2] }}</td>
-                <td>{{ act[3] }}</td>
-                <th>Timestamp</th>
-            </tr>
-            {% for activity in recent_activity %}
-            <tr>
-                <td>{{ activity[0] }}</td>
-                <td>{{ activity[1] }}</td>
-                <td>{{ activity[2] }}</td>
-                <td>{{ activity[3] }}</td>
-                <td>{{ activity[4] }}</td>
-            </tr>
-            {% endfor %}
-        </table>
 
+    <div class="stats-container">
         <h2>Action Statistics (Aggregate)</h2>
-        <h2>Action Statistics</h2>
         <table>
             <tr>
                 <th>Account</th>
@@ -92,15 +63,15 @@ HTML_TEMPLATE = '''
                 <th>Category</th>
                 <th>Total Processed</th>
             </tr>
-            {% set categories = {} %}
+            {% set categories_map = {} %}
             {% for stat in stats %}
-                {% if stat[2] in categories %}
-                    {% if categories.update({stat[2]: categories[stat[2]] + stat[3]}) %}{% endif %}
+                {% if stat[2] in categories_map %}
+                    {% if categories_map.update({stat[2]: categories_map[stat[2]] + stat[3]}) %}{% endif %}
                 {% else %}
-                    {% if categories.update({stat[2]: stat[3]}) %}{% endif %}
+                    {% if categories_map.update({stat[2]: stat[3]}) %}{% endif %}
                 {% endif %}
             {% endfor %}
-            {% for cat, count in categories.items() %}
+            {% for cat, count in categories_map.items() %}
             <tr>
                 <td>{{ cat }}</td>
                 <td>{{ count }}</td>
@@ -187,13 +158,11 @@ HTML_TEMPLATE = '''
 @app.route('/')
 def index():
     """
-    Render the dashboard page showing action statistics, recent activity, and the number of unique monitored accounts.
-    
-    Fetches current stats and recent activity from the shared database, computes the count of unique accounts from the first element of each stats row, and returns the rendered HTML template populated with `stats`, `recent_activity`, and `accounts_count`.
-    Fetches current stats and recent activity from the shared database, computes the count of unique accounts from the first element of each stats row, and returns the rendered HTML template populated with `stats`, `recent_activity` and `accounts_count`.
-    
+    Main dashboard view. Retrieves action statistics and recent activity from the database
+    and renders them using the HTML_TEMPLATE.
+
     Returns:
-        str: Rendered HTML for the dashboard page containing the stats table, recent activity table and `accounts_count`.
+        Rendered HTML page.
     """
     stats = db.get_stats()
     recent_activity = db.get_recent_activity(10)
@@ -204,28 +173,14 @@ def index():
         recent_activity=recent_activity,
         accounts_count=len(unique_accounts)
     )
-        str: Rendered HTML for the dashboard page containing the stats table, recent activity, and `accounts_count`.
-    """
-    stats = db.get_stats()
-    recent_activity = db.get_recent_activity(10)
-    unique_accounts = set(stat[0] for stat in stats)
-    return render_template_string(
-        HTML_TEMPLATE,
-        stats=stats,
-        recent_activity=recent_activity,
-        accounts_count=len(unique_accounts)
-    )
-    recent_activity = db.get_recent_activity(limit=10)
-    unique_accounts = set(stat[0] for stat in stats)
-    return render_template_string(HTML_TEMPLATE, stats=stats, recent_activity=recent_activity, accounts_count=len(unique_accounts))
 
 @app.route('/api/stats')
 def api_stats():
     """
-    Return JSON-serialized action statistics retrieved from the shared database.
-    
+    API endpoint to retrieve action statistics in JSON format.
+
     Returns:
-    	Flask Response: A JSON response containing the list of statistics as returned by `db.get_stats()`.
+        JSON response with stats.
     """
     stats = db.get_stats()
     return jsonify(stats)
@@ -233,10 +188,10 @@ def api_stats():
 @app.route('/health')
 def health():
     """
-    Health check endpoint.
+    Health check endpoint for monitoring systems.
 
     Returns:
-        JSON: status and basic stats.
+        JSON response indicating the status and monitoring metrics.
     """
     return jsonify({
         "status": "healthy",
@@ -244,4 +199,10 @@ def health():
     })
 
 def run_dashboard(port=5000):
+    """
+    Start the Flask web server to host the MailAgent dashboard.
+
+    Args:
+        port (int): Port number to listen on.
+    """
     app.run(host='0.0.0.0', port=port, debug=False, use_reloader=False)

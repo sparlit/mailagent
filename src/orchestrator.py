@@ -2,6 +2,7 @@ import time
 import logging
 import random
 import threading
+from concurrent.futures import ThreadPoolExecutor
 
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
 logger = logging.getLogger("Orchestrator")
@@ -13,7 +14,6 @@ class Agent:
 
     def perform_task(self, task):
         logger.info(f"[{self.role}] {self.name} is executing: {task}")
-        time.sleep(0.1) # Simulate work
 
 class Team:
     def __init__(self, team_id, leader_name):
@@ -60,7 +60,7 @@ class CEO:
         self.pm = ProjectManager("PM-Alice")
         logger.info(f"CEO {name} is active.")
 
-    def start_project(self):
+    def start_project(self, iterations=100):
         logger.info(f"CEO {self.name} assigning Project: Autonomous Mail Agent to PM.")
         self.pm.create_teams(2) # Creating 2 teams as requested (Multiple teams)
 
@@ -75,17 +75,14 @@ class CEO:
             "Step 8: Document all processes (README, Summary, HowTo)",
         ]
 
-        iteration = 1
-        while True:
+        for iteration in range(1, iterations + 1):
             logger.info(f"--- Iteration {iteration} Starting ---")
             self.pm.assign_tasks(tasks)
             logger.info(f"--- Iteration {iteration} Completed. Repeating loop (Step 9) ---")
-            iteration += 1
-            time.sleep(5) # Delay between iterations for simulation purposes
 
 if __name__ == "__main__":
     ceo = CEO("CEO-Jules")
     try:
-        ceo.start_project()
+        ceo.start_project(iterations=100)
     except KeyboardInterrupt:
         logger.info("Project cancelled by CEO.")

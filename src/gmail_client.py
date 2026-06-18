@@ -7,7 +7,6 @@ import threading
 import logging
 import json
 import base64
-import re
 from email.message import EmailMessage
 from google.auth.transport.requests import Request
 from google.oauth2.credentials import Credentials
@@ -22,6 +21,12 @@ __all__ = ['GmailClient', 'MockGmailClient']
 SCOPES = ['https://www.googleapis.com/auth/gmail.modify', 'https://www.googleapis.com/auth/gmail.send']
 
 def retry_with_backoff(max_retries=5):
+    """
+    Decorator that implements exponential backoff for retrying a function.
+
+    Parameters:
+        max_retries (int): Maximum number of retry attempts.
+    """
     def decorator(func):
         def wrapper(*args, **kwargs):
             retries = 0
@@ -41,9 +46,20 @@ def retry_with_backoff(max_retries=5):
     return decorator
 
 class GmailClient:
+    """
+    A client for interacting with the Gmail API, providing methods for message retrieval,
+    classification, and mailbox actions.
+    """
     _thread_local = threading.local()
 
     def __init__(self, credentials_path: str = 'credentials.json', token_path: str = 'token.json') -> None:
+        """
+        Initialize the Gmail client.
+
+        Parameters:
+            credentials_path (str): Path to the OAuth2 client credentials JSON file.
+            token_path (str): Path where the user's access and refresh tokens will be stored.
+        """
         self.credentials_path = credentials_path
         self.token_path = token_path
         self._creds = self._load_credentials()
@@ -70,12 +86,10 @@ class GmailClient:
             return "unknown"
 
     @staticmethod
-    def _get_body_text(payload):
+    def _get_body_text(payload: Dict[str, Any]) -> str:
         """
         Recursively extract text from a Gmail message payload.
         Prioritizes text/plain, falls back to text/html.
-        Recursively extract plain text from a Gmail message payload.
-        Fallbacks to text/html (stripped) if text/plain is not found.
 
         Parameters:
             payload (dict): Gmail message payload or part.
@@ -83,11 +97,7 @@ class GmailClient:
         Returns:
             str: Extracted text content.
         """
-        body_text = ""
-        html_content = ""
-        html_text = ""
         parts = payload.get('parts', [])
-
         if not parts:
             mime_type = payload.get('mimeType')
             data = payload.get('body', {}).get('data', '')
@@ -95,15 +105,14 @@ class GmailClient:
                 try:
                     decoded = base64.urlsafe_b64decode(data).decode('utf-8', errors='ignore')
                     if mime_type == 'text/html':
-                        return re.sub('<[^<]+?>', ' ', decoded).strip()
+                        return re.sub('<[^<]+?>', '', decoded).strip()
                     return decoded
-                    if mime_type == 'text/plain':
-                        return decoded
-                    elif mime_type == 'text/html':
-                        return re.sub('<[^<]+?>', '', decoded)
                 except Exception:
                     pass
             return ""
+
+        body_text = ""
+        html_content = ""
 
         for part in parts:
             mime_type = part.get('mimeType')
@@ -117,34 +126,24 @@ class GmailClient:
             elif mime_type == 'text/html' and data:
                 try:
                     html_content += base64.urlsafe_b64decode(data).decode('utf-8', errors='ignore')
-                    decoded_html = base64.urlsafe_b64decode(data).decode('utf-8', errors='ignore')
-                    html_text += re.sub('<[^<]+?>', '', decoded_html)
                 except Exception:
                     pass
-            elif mime_type.startswith('multipart/'):
+            elif mime_type and mime_type.startswith('multipart/'):
                 body_text += GmailClient._get_body_text(part)
 
         if not body_text.strip() and html_content.strip():
             # Basic HTML tag stripping
-            return re.sub('<[^<]+?>', ' ', html_content).strip()
+            return re.sub('<[^<]+?>', '', html_content).strip()
 
         return body_text.strip()
-        return body_text if body_text else html_text
-        # Fallback to HTML if no plain text was found
-        if not body_text:
-            for part in parts:
-                if part.get('mimeType') == 'text/html':
-                    data = part.get('body', {}).get('data', '')
-                    if data:
-                        try:
-                            html = base64.urlsafe_b64decode(data).decode('utf-8', errors='ignore')
-                            # Simple regex to strip HTML tags
-                            body_text += re.sub(r'<[^>]+>', '', html)
-                        except Exception:
-                            pass
-        return body_text
 
     def _load_credentials(self) -> Credentials:
+        """
+        Load or refresh OAuth2 credentials.
+
+        Returns:
+            Credentials: Valid Google OAuth2 credentials.
+        """
         creds = None
         # Try loading from token_path
         if os.path.exists(self.token_path):
@@ -192,13 +191,24 @@ class GmailClient:
 
     @property
     def service(self) -> Any:
-        """Thread-safe Gmail API service."""
+        """
+        Thread-safe Gmail API service instance.
+        """
         if not hasattr(self._thread_local, "service"):
-            self._thread_local.service = build('gmail', 'v1', credentials=self._creds)
+            try:
+                self._thread_local.service = build('gmail', 'v1', credentials=self._creds)
+            except Exception as e:
+                logging.error(f"Failed to initialize Gmail service: {e}")
+                raise
         return self._thread_local.service
 
     def _get_labels(self) -> Dict[str, str]:
-        """Thread-safe label caching."""
+        """
+        Retrieve and cache labels for the authenticated user.
+
+        Returns:
+            dict: Mapping of label names to label IDs.
+        """
         with self._labels_lock:
             if self._labels_cache is None:
                 results = self.service.users().labels().list(userId='me').execute()
@@ -208,7 +218,15 @@ class GmailClient:
 
     @retry_with_backoff()
     def list_unread_messages(self, user_id: str = 'me') -> List[Dict[str, str]]:
-        """List all unread messages, handling pagination."""
+        """
+        List all unread messages, handling pagination.
+
+        Parameters:
+            user_id (str): User identifier.
+
+        Returns:
+            list: List of message summary dicts.
+        """
         with self._labels_lock:
             self._labels_cache = None
 
@@ -235,6 +253,10 @@ class GmailClient:
         """
         Get a specific message by ID, including the full payload.
 
+        Parameters:
+            message_id (str): ID of the message to retrieve.
+            user_id (str): User identifier.
+
         Returns:
             dict: The full Gmail message object.
         """
@@ -244,6 +266,15 @@ class GmailClient:
     def _modify_message_labels(self, message_id: str, add_label_ids: Optional[List[str]] = None, remove_label_ids: Optional[List[str]] = None, user_id: str = 'me') -> Dict[str, Any]:
         """
         Helper to modify message labels using batchModify.
+
+        Parameters:
+            message_id (str): ID of the message to modify.
+            add_label_ids (list): IDs of labels to add.
+            remove_label_ids (list): IDs of labels to remove.
+            user_id (str): User identifier.
+
+        Returns:
+            dict: Gmail API response.
         """
         body = {'ids': [message_id]}
         if add_label_ids:
@@ -258,7 +289,16 @@ class GmailClient:
 
     @retry_with_backoff()
     def mark_as_read(self, message_id: str, user_id: str = 'me') -> Dict[str, Any]:
-        """Mark a message as read by removing the UNREAD label."""
+        """
+        Mark a message as read by removing the UNREAD label.
+
+        Parameters:
+            message_id (str): ID of the message to mark as read.
+            user_id (str): User identifier.
+
+        Returns:
+            dict: Gmail API response.
+        """
         return self._modify_message_labels(message_id, remove_label_ids=['UNREAD'], user_id=user_id)
 
     @retry_with_backoff()
@@ -266,6 +306,10 @@ class GmailClient:
         """
         Moves the specified message to the Trash.
         
+        Parameters:
+            message_id (str): ID of the message to trash.
+            user_id (str): User identifier.
+
         Returns:
             dict: The Gmail API response for the trashed message.
         """
@@ -276,6 +320,10 @@ class GmailClient:
         """
         Archive a message by removing the `INBOX` label.
         
+        Parameters:
+            message_id (str): ID of the message to archive.
+            user_id (str): User identifier.
+
         Returns:
             response (dict): The Gmail API response returned by the `batchModify` call.
         """
@@ -286,6 +334,10 @@ class GmailClient:
         """
         Star a message by adding Gmail's `STARRED` label.
         
+        Parameters:
+            message_id (str): ID of the message to star.
+            user_id (str): User identifier.
+
         Returns:
             dict: The Gmail API response for the `batchModify` request.
         """
@@ -296,6 +348,10 @@ class GmailClient:
         """
         Remove the STARRED label from a message.
 
+        Parameters:
+            message_id (str): ID of the message to unstar.
+            user_id (str): User identifier.
+
         Returns:
             dict: The Gmail API response.
         """
@@ -305,6 +361,10 @@ class GmailClient:
     def mark_important(self, message_id: str, user_id: str = 'me') -> Dict[str, Any]:
         """
         Add the IMPORTANT label to a message.
+
+        Parameters:
+            message_id (str): ID of the message to mark important.
+            user_id (str): User identifier.
 
         Returns:
             dict: The Gmail API response.
@@ -416,7 +476,8 @@ class GmailClient:
                     label_id = new_label['id']
                     final_label_ids.append(label_id)
                     with self._labels_lock:
-                        self._labels_cache[label_name] = label_id
+                        if self._labels_cache is not None:
+                            self._labels_cache[label_name] = label_id
                 except Exception as e:
                     logging.error(f"Error creating label {label_name}: {e}")
 
@@ -431,6 +492,9 @@ class MockGmailClient(GmailClient):
     Simulates common Gmail API interactions with dummy data.
     """
     def __init__(self, credentials_path='credentials.json', token_path='token.json'):
+        """
+        Initialize the MockGmailClient.
+        """
         self.credentials_path = credentials_path
         self.token_path = token_path
         self.email_address = f"mock_{os.path.basename(token_path).split('.')[0]}@example.com"
@@ -481,6 +545,7 @@ class MockGmailClient(GmailClient):
         return {}
 
     def unstar(self, message_id, user_id='me'):
+        logging.info(f"Mock: Unstarred {message_id} as part of improvements")
         logging.info(f"Mock: Unstarred {message_id}")
         return {}
 
@@ -490,6 +555,10 @@ class MockGmailClient(GmailClient):
 
     def forward_message(self, message_id, to, user_id='me'):
         logging.info(f"Mock: Forwarded {message_id} to {to}")
+        return {}
+
+    def send_reply(self, original_message_id, subject, body, user_id='me'):
+        logging.info(f"Mock: Sent reply to {original_message_id}")
         return {}
 
     def apply_labels(self, message_id, label_ids, user_id='me'):

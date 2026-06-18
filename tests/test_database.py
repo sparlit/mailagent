@@ -1,6 +1,7 @@
 import pytest
 import os
 import sqlite3
+import time
 from src.database import Database
 
 @pytest.fixture
@@ -74,3 +75,34 @@ def test_composite_key_allows_same_message_different_accounts(db):
     assert db.is_processed("shared-msg", "bob@example.com")
     # A third account hasn't processed it
     assert not db.is_processed("shared-msg", "carol@example.com")
+
+def test_activity_log(db):
+    email = "test@example.com"
+    db.log_activity(email, "msg1", "archive", "PERSONAL")
+    db.log_activity(email, "msg2", "star", "IMPORTANT")
+
+    activity = db.get_recent_activity(limit=10)
+    assert len(activity) == 2
+    # Ordered by id DESC, so msg2 should be first
+    assert activity[0][1] == "msg2"
+    assert activity[1][1] == "msg1"
+    assert activity[0][2] == "star"
+    assert activity[1][2] == "archive"
+
+def test_cleanup_old_data(db):
+    email = "test@example.com"
+    # Mark as processed
+    db.mark_as_processed("old_msg", email)
+    db.log_activity(email, "old_msg", "trash", "SPAM")
+
+    # Manually update timestamp to be old
+    conn = sqlite3.connect(db.db_path)
+    conn.execute("UPDATE processed_messages SET processed_at = datetime('now', '-31 days')")
+    conn.execute("UPDATE activity_log SET timestamp = datetime('now', '-31 days')")
+    conn.commit()
+    conn.close()
+
+    db.cleanup_old_data(days=30)
+
+    assert not db.is_processed("old_msg", email)
+    assert len(db.get_recent_activity()) == 0

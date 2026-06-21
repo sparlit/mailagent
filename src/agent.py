@@ -38,7 +38,7 @@ class MailAgent:
         """
         Perform mailbox actions for a message and record corresponding statistics.
         
-        Each action in `actions` is applied to the message identified by `msg_id` using `client`. When `self.dry_run` is true, actions are not performed and are only logged. Supported actions: 'trash', 'label', 'mark_read', 'archive', 'star', 'unstar', 'mark_important'. After each attempted action a statistic is recorded in `self.db`. Exceptions raised while performing an individual action are caught and logged; they do not stop processing remaining actions.
+        Each action in `actions` is applied to the message identified by `msg_id` using `client`. When `self.dry_run` is true, actions are not performed and are only logged. Supported actions: 'trash', 'label', 'mark_read', 'archive', 'star', 'unstar', 'mark_important', 'forward:<email>', 'reply:<template_id>'. After each attempted action a statistic and activity log are recorded in `self.db`. Exceptions raised while performing an individual action are caught and logged; they do not stop processing remaining actions.
         
         Parameters:
             client: Gmail client instance used to perform mailbox operations and providing `email_address`.
@@ -80,9 +80,6 @@ class MailAgent:
                         template_id = action.split(':', 1)[1]
                         self._handle_reply_action(client, msg_id, template_id, message_context)
 
-                # Record statistic and activity log
-                self.db.record_stat(client.email_address, action, category)
-                self.db.record_activity(client.email_address, msg_id, action, category)
                 # Record statistic and log activity
                 self.db.record_stat(client.email_address, action, category)
                 self.db.log_activity(client.email_address, msg_id, action, category)
@@ -186,13 +183,8 @@ class MailAgent:
                         logging.warning(f"Found {len(messages)} messages for {client.email_address}, but limiting to {limit} per cycle.")
                         messages = messages[:limit]
 
-                    logging.info(f"Found {len(messages)} unread messages in {client.email_address}")
-                    # Limit processing to MAX_MESSAGES_PER_CYCLE
-                    to_process = messages[:config.MAX_MESSAGES_PER_CYCLE]
-                    if len(messages) > config.MAX_MESSAGES_PER_CYCLE:
-                        logging.info(f"Limiting processing to first {config.MAX_MESSAGES_PER_CYCLE} messages for {client.email_address}")
-
-                    for msg in to_process:
+                    logging.info(f"Processing {len(messages)} unread messages in {client.email_address}")
+                    for msg in messages:
                         all_tasks.append(executor.submit(self.process_message, client, msg))
                 except Exception as e:
                     logging.error(f"Error listing messages for {client.email_address}: {e}")

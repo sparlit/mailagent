@@ -80,9 +80,6 @@ class MailAgent:
                         template_id = action.split(':', 1)[1]
                         self._handle_reply_action(client, msg_id, template_id, message_context)
 
-                # Record statistic and activity log
-                self.db.record_stat(client.email_address, action, category)
-                self.db.record_activity(client.email_address, msg_id, action, category)
                 # Record statistic and log activity
                 self.db.record_stat(client.email_address, action, category)
                 self.db.log_activity(client.email_address, msg_id, action, category)
@@ -182,15 +179,12 @@ class MailAgent:
 
                     # Implement MAX_MESSAGES_PER_CYCLE limit
                     limit = config.MAX_MESSAGES_PER_CYCLE
+                    to_process = messages
                     if len(messages) > limit:
-                        logging.warning(f"Found {len(messages)} messages for {client.email_address}, but limiting to {limit} per cycle.")
-                        messages = messages[:limit]
-
-                    logging.info(f"Found {len(messages)} unread messages in {client.email_address}")
-                    # Limit processing to MAX_MESSAGES_PER_CYCLE
-                    to_process = messages[:config.MAX_MESSAGES_PER_CYCLE]
-                    if len(messages) > config.MAX_MESSAGES_PER_CYCLE:
-                        logging.info(f"Limiting processing to first {config.MAX_MESSAGES_PER_CYCLE} messages for {client.email_address}")
+                        logging.warning(f"Found {len(messages)} unread messages in {client.email_address}, but limiting to {limit} per cycle.")
+                        to_process = messages[:limit]
+                    else:
+                        logging.info(f"Found {len(to_process)} unread messages in {client.email_address}")
 
                     for msg in to_process:
                         all_tasks.append(executor.submit(self.process_message, client, msg))

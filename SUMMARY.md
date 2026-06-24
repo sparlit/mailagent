@@ -21,4 +21,4 @@ This document summarizes the comprehensive enhancements and fixes made to the Au
 ## 4. Verification and Stability
 - **Test Coverage**: Resolved all failing tests in the existing suite.
 - **New Feature Verification**: Created a new test suite (`tests/test_new_features.py`) specifically for the ML fallback and forwarding logic.
-- **Global Regression Pass**: Verified that the entire project passes all 69+ tests.
+- **Global Regression Pass**: Verified that the entire project passes all 80+ tests.

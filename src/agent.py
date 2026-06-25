@@ -15,6 +15,10 @@ __all__ = ['MailAgent']
 from typing import List, Optional, Iterable, Tuple, Dict, Any
 
 class MailAgent:
+    """
+    Orchestrates the process of polling Gmail accounts, classifying messages,
+    and executing automated actions based on predefined rules and ML fallback.
+    """
     def __init__(self, gmail_clients: List[GmailClient], classifier: EmailClassifier, db: Database, max_workers: int = 10, dry_run: Optional[bool] = None) -> None:
         """
         Create a MailAgent that processes messages from one or more Gmail accounts.
@@ -38,13 +42,15 @@ class MailAgent:
         """
         Perform mailbox actions for a message and record corresponding statistics.
         
-        Each action in `actions` is applied to the message identified by `msg_id` using `client`. When `self.dry_run` is true, actions are not performed and are only logged. Supported actions: 'trash', 'label', 'mark_read', 'archive', 'star', 'unstar', 'mark_important'. After each attempted action a statistic is recorded in `self.db`. Exceptions raised while performing an individual action are caught and logged; they do not stop processing remaining actions.
+        Supported actions: 'trash', 'label', 'mark_read', 'archive', 'star', 'unstar',
+        'mark_important', 'mark_unimportant', 'forward:<email>', 'reply:<template_id>'.
         
         Parameters:
-            client: Gmail client instance used to perform mailbox operations and providing `email_address`.
+            client: Gmail client instance used to perform mailbox operations.
             msg_id (str): Identifier of the message to act on.
             category (str): Category/label name used when applying a 'label' action and recorded with stats.
             actions (Iterable[str]): Sequence of action names to execute, evaluated in order.
+            message_context (dict, optional): Original message data for context in actions like 'reply'.
         """
         for action in actions:
             try:
@@ -72,6 +78,9 @@ class MailAgent:
                     elif action == 'mark_important':
                         client.mark_important(msg_id)
                         logging.info(f"Action 'mark_important' executed for {msg_id}")
+                    elif action == 'mark_unimportant':
+                        client.mark_unimportant(msg_id)
+                        logging.info(f"Action 'mark_unimportant' executed for {msg_id}")
                     elif action.startswith('forward:'):
                         to_email = action.split(':', 1)[1]
                         client.forward_message(msg_id, to_email)
@@ -80,9 +89,6 @@ class MailAgent:
                         template_id = action.split(':', 1)[1]
                         self._handle_reply_action(client, msg_id, template_id, message_context)
 
-                # Record statistic and activity log
-                self.db.record_stat(client.email_address, action, category)
-                self.db.record_activity(client.email_address, msg_id, action, category)
                 # Record statistic and log activity
                 self.db.record_stat(client.email_address, action, category)
                 self.db.log_activity(client.email_address, msg_id, action, category)
@@ -90,10 +96,14 @@ class MailAgent:
                 logging.error(f"Failed to execute action {action} on {msg_id}: {e}")
 
     def _get_templates(self) -> Dict[str, Any]:
-        """Load templates with simple caching."""
+        """
+        Load templates with simple caching.
+
+        Returns:
+            dict: Dictionary of reply templates loaded from 'templates/replies.json'.
+        """
         templates_path = 'templates/replies.json'
         now = time.time()
-        # Cache for 60 seconds
         if self._templates_cache is None or (now - self._templates_last_loaded > 60):
             if os.path.exists(templates_path):
                 try:
@@ -108,7 +118,15 @@ class MailAgent:
         return self._templates_cache or {}
 
     def _handle_reply_action(self, client: GmailClient, msg_id: str, template_id: str, message_context: Optional[Dict[str, Any]] = None) -> None:
-        """Helper to load template and send reply."""
+        """
+        Helper to load template and send reply.
+
+        Parameters:
+            client: Gmail client instance.
+            msg_id (str): Identifier of the message to reply to.
+            template_id (str): ID of the template in the replies JSON.
+            message_context (dict, optional): Original message data.
+        """
         try:
             templates = self._get_templates()
             template = templates.get(template_id)
@@ -116,7 +134,6 @@ class MailAgent:
                 logging.error(f"Template '{template_id}' not found.")
                 return
 
-            # Get original message for context (subject)
             msg = message_context or client.get_message(msg_id)
             headers = {h['name'].lower(): h['value'] for h in msg.get('payload', {}).get('headers', [])}
             orig_subject = headers.get('subject', '(no subject)')
@@ -133,14 +150,12 @@ class MailAgent:
         """
         Process a single Gmail message: classify it, execute any resulting actions, and mark it as processed.
         
-        This method checks whether the message has already been processed for the given account; if so, it skips further work. Otherwise it fetches the message, obtains a classification and list of actions from the classifier, executes any actions, and records the message as processed. If an error occurs, the function returns with no category.
-        
         Parameters:
-            gmail_client: Gmail client instance for the account that provides message access and mutation methods.
-            msg_meta (dict): Message metadata containing at least the key `'id'` with the message identifier.
-        
+            gmail_client: Gmail client instance for the account.
+            msg_meta (dict): Message metadata containing at least the key `'id'`.
+
         Returns:
-            tuple: `(msg_id, category)` where `msg_id` is the message identifier and `category` is the classification label, or `None` if the message was skipped because it was already processed or processing failed.
+            tuple: `(msg_id, category)` where `category` is the matched category name or None if skipped.
         """
         msg_id = msg_meta['id']
 
@@ -150,9 +165,11 @@ class MailAgent:
 
         try:
             message = gmail_client.get_message(msg_id)
+            payload = message.get('payload', {})
 
-            # Extract body text for more accurate classification
-            message['body_text'] = gmail_client._get_body_text(message.get('payload', {}))
+            # Extract body text and attachment info for better classification
+            message['body_text'] = gmail_client._get_body_text(payload)
+            message['attachments'] = gmail_client._get_attachments_info(payload)
 
             category, actions = self.classifier.classify(message)
 
@@ -168,7 +185,10 @@ class MailAgent:
             return msg_id, None
 
     def run_once(self) -> None:
-        """Perform a single pass across all configured Gmail accounts."""
+        """
+        Perform a single pass across all configured Gmail accounts.
+        Discovers unread messages and submits them for parallel processing.
+        """
         all_tasks = []
 
         with ThreadPoolExecutor(max_workers=self.max_workers) as executor:
@@ -180,17 +200,11 @@ class MailAgent:
                         logging.info(f"No unread messages found for {client.email_address}")
                         continue
 
-                    # Implement MAX_MESSAGES_PER_CYCLE limit
                     limit = config.MAX_MESSAGES_PER_CYCLE
+                    to_process = messages
                     if len(messages) > limit:
                         logging.warning(f"Found {len(messages)} messages for {client.email_address}, but limiting to {limit} per cycle.")
-                        messages = messages[:limit]
-
-                    logging.info(f"Found {len(messages)} unread messages in {client.email_address}")
-                    # Limit processing to MAX_MESSAGES_PER_CYCLE
-                    to_process = messages[:config.MAX_MESSAGES_PER_CYCLE]
-                    if len(messages) > config.MAX_MESSAGES_PER_CYCLE:
-                        logging.info(f"Limiting processing to first {config.MAX_MESSAGES_PER_CYCLE} messages for {client.email_address}")
+                        to_process = messages[:limit]
 
                     for msg in to_process:
                         all_tasks.append(executor.submit(self.process_message, client, msg))
@@ -209,11 +223,9 @@ class MailAgent:
         """
         Run the MailAgent loop indefinitely, processing mail periodically.
         
-        Each cycle reloads classifier rules, performs one sweep of all configured accounts, and then sleeps for the given interval. Exceptions raised during a cycle are logged and do not stop the loop. If start_dashboard is True, a dashboard is started in a separate daemon thread before the loop begins.
-        
         Parameters:
             interval (int): Number of seconds to wait between cycles.
-            start_dashboard (bool): If True, start the dashboard in a separate daemon thread before running.
+            start_dashboard (bool): If True, start the dashboard in a separate daemon thread.
         """
         should_start_dashboard = start_dashboard if start_dashboard is not None else config.DASHBOARD_ENABLED
         if should_start_dashboard:

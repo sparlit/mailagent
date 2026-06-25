@@ -7,6 +7,10 @@ import os
 __all__ = ['setup_logging']
 
 class JsonFormatter(logging.Formatter):
+    """
+    Custom logging formatter that outputs logs in JSON format.
+    Useful for integration with ELK or other log management systems.
+    """
     def format(self, record):
         log_record = {
             "timestamp": self.formatTime(record, self.datefmt),
@@ -19,6 +23,17 @@ class JsonFormatter(logging.Formatter):
         return json.dumps(log_record)
 
 def setup_logging(log_file='mailagent.log'):
+    """
+    Configures the global logging system with console and rotating file handlers.
+
+    Parameters:
+        log_file (str): Path to the log file.
+
+    Returns:
+        logging.Logger: The root logger instance.
+    """
+    # Import config locally to prevent circular dependency issues during system initialization
+    from . import config
     logger = logging.getLogger()
 
     # Use log level from config

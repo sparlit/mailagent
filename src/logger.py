@@ -19,6 +19,7 @@ class JsonFormatter(logging.Formatter):
         return json.dumps(log_record)
 
 def setup_logging(log_file='mailagent.log'):
+    from . import config  # Local import to avoid circular dependency
     logger = logging.getLogger()
 
     # Use log level from config

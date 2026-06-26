@@ -24,8 +24,9 @@ def get_bool_env(key, default):
     return val in ('true', '1', 't', 'y', 'yes')
 
 # ACCOUNTS_JSON should be a string containing a list of objects:
-# [{"credentials": "creds1.json", "token": "token1.json"}, ...]
-ACCOUNTS_JSON = os.getenv('GMAIL_ACCOUNTS', '[{"credentials": "credentials.json", "token": "token.json"}]')
+# For Gmail: [{"type": "gmail", "credentials": "creds1.json", "token": "token1.json"}, ...]
+# For FOSS:  [{"type": "foss", "imap_server": "...", "smtp_server": "...", "email": "...", "password": "..."}, ...]
+ACCOUNTS_JSON = os.getenv('MAIL_ACCOUNTS', os.getenv('GMAIL_ACCOUNTS', '[{"type": "gmail", "credentials": "credentials.json", "token": "token.json"}]'))
 CHECK_INTERVAL = int(os.getenv('CHECK_INTERVAL', '1800'))
 MAX_WORKERS = int(os.getenv('MAX_WORKERS', '10'))
 RULES_PATH = os.getenv('RULES_PATH', 'rules.json')
@@ -39,12 +40,17 @@ DB_RETENTION_DAYS = int(os.getenv('DB_RETENTION_DAYS', '30'))
 
 def get_accounts():
     """
-    Parse the ACCOUNTS_JSON environment variable into a list of account dictionaries.
-    
+    Parse the MAIL_ACCOUNTS or GMAIL_ACCOUNTS environment variable.
+
     Returns:
-        list: Parsed list of account dicts from ACCOUNTS_JSON. If ACCOUNTS_JSON is not valid JSON, returns a default list containing one account: {"credentials": "credentials.json", "token": "token.json"}.
+        list: Parsed list of account configuration dictionaries.
     """
     try:
-        return json.loads(ACCOUNTS_JSON)
+        accounts = json.loads(ACCOUNTS_JSON)
+        # Add default type if missing
+        for acc in accounts:
+            if 'type' not in acc:
+                acc['type'] = 'gmail'
+        return accounts
     except json.JSONDecodeError:
-        return [{"credentials": "credentials.json", "token": "token.json"}]
+        return [{"type": "gmail", "credentials": "credentials.json", "token": "token.json"}]

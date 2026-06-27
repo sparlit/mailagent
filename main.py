@@ -2,6 +2,7 @@ import sys
 import logging
 import signal
 from src.gmail_client import GmailClient, MockGmailClient
+from src.foss_client import FossMailClient
 from src.classifier import EmailClassifier
 from src.agent import MailAgent
 from src.database import Database
@@ -28,10 +29,20 @@ def main():
 
         for acc in accounts:
             try:
-                client = GmailClient(
-                    credentials_path=acc.get('credentials'),
-                    token_path=acc.get('token')
-                )
+                if acc.get('type') == 'foss':
+                    client = FossMailClient(
+                        imap_server=acc.get('imap_server'),
+                        smtp_server=acc.get('smtp_server'),
+                        email_address=acc.get('email'),
+                        password=acc.get('password'),
+                        imap_port=acc.get('imap_port', 993),
+                        smtp_port=acc.get('smtp_port', 587)
+                    )
+                else:
+                    client = GmailClient(
+                        credentials_path=acc.get('credentials'),
+                        token_path=acc.get('token')
+                    )
                 gmail_clients.append(client)
             except Exception as e:
                 if config.DRY_RUN:
@@ -47,7 +58,7 @@ def main():
                 logging.error("Ensure 'credentials.json' exists in the root or is provided via GMAIL_CREDENTIALS_CREDENTIALS_JSON env var.")
 
         if not gmail_clients:
-            logging.error("No valid Gmail accounts could be initialized. Please check your credentials and configuration.")
+            logging.error("No valid mail accounts could be initialized. Please check your credentials and configuration.")
             logging.error("Refer to README.md for setup instructions and environment variable configuration.")
             sys.exit(1)
 

@@ -19,12 +19,13 @@ class JsonFormatter(logging.Formatter):
         return json.dumps(log_record)
 
 def setup_logging(log_file='mailagent.log'):
+    from . import config
     logger = logging.getLogger()
 
     # Use log level from config
     try:
         level = getattr(logging, config.LOG_LEVEL)
-    except AttributeError:
+    except (AttributeError, NameError):
         level = logging.INFO
     logger.setLevel(level)
 

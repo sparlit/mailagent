@@ -15,8 +15,6 @@ def signal_handler(sig, frame):
 def main():
     """
     Bootstrap and run the mail-processing application.
-    
-    Initializes logging and signal handlers for graceful shutdown, loads configured Gmail accounts and constructs shared dependencies (database and email classifier). Attempts to initialize a Gmail client for each account, logging failures per-account; if no clients are successfully created, exits with status 1. Constructs and starts the MailAgent's continuous processing loop using configured check interval and dashboard option. On any other unexpected initialization error, logs the error and exits with status 1.
     """
     setup_logging()
     signal.signal(signal.SIGINT, signal_handler)
@@ -24,37 +22,43 @@ def main():
 
     try:
         accounts = config.get_accounts()
-        gmail_clients = []
+        clients = []
 
         for acc in accounts:
             try:
-                client = GmailClient(
-                    credentials_path=acc.get('credentials'),
-                    token_path=acc.get('token')
-                )
-                gmail_clients.append(client)
-            except Exception as e:
-                if config.DRY_RUN:
-                    logging.warning(f"Failed to initialize Gmail account {acc}, falling back to MockGmailClient for DRY_RUN: {e}")
-                    client = MockGmailClient(
+                if acc.get('type') == 'foss':
+                    from src.foss_client import FossMailClient
+                    client = FossMailClient(
+                        host=acc.get('host'),
+                        user=acc.get('user'),
+                        password=acc.get('password'),
+                        port=acc.get('port'),
+                        use_ssl=acc.get('use_ssl', True)
+                    )
+                else:
+                    client = GmailClient(
                         credentials_path=acc.get('credentials'),
                         token_path=acc.get('token')
                     )
-                    gmail_clients.append(client)
+                clients.append(client)
+            except Exception as e:
+                if config.DRY_RUN:
+                    logging.warning(f"Failed to initialize account {acc}, falling back to MockGmailClient for DRY_RUN: {e}")
+                    clients.append(MockGmailClient(
+                        credentials_path=acc.get('credentials'),
+                        token_path=acc.get('token')
+                    ))
                 else:
                     logging.error(f"Failed to initialize account {acc}: {e}")
-                    logging.error("Ensure 'credentials.json' exists in the root or is provided via GMAIL_CREDENTIALS_CREDENTIALS_JSON env var.")
-                logging.error("Ensure 'credentials.json' exists in the root or is provided via GMAIL_CREDENTIALS_CREDENTIALS_JSON env var.")
 
-        if not gmail_clients:
-            logging.error("No valid Gmail accounts could be initialized. Please check your credentials and configuration.")
-            logging.error("Refer to README.md for setup instructions and environment variable configuration.")
+        if not clients:
+            logging.error("No valid mail accounts could be initialized. Please check your credentials and configuration.")
             sys.exit(1)
 
         db = Database()
         classifier = EmailClassifier(rules_path=config.RULES_PATH)
         agent = MailAgent(
-            gmail_clients,
+            clients,
             classifier,
             db,
             max_workers=config.MAX_WORKERS,

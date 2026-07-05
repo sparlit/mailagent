@@ -2,6 +2,7 @@ import sys
 import logging
 import signal
 from src.gmail_client import GmailClient, MockGmailClient
+from src.foss_client import FossMailClient, MockFossMailClient
 from src.classifier import EmailClassifier
 from src.agent import MailAgent
 from src.database import Database
@@ -28,26 +29,42 @@ def main():
 
         for acc in accounts:
             try:
-                client = GmailClient(
-                    credentials_path=acc.get('credentials'),
-                    token_path=acc.get('token')
-                )
-                gmail_clients.append(client)
-            except Exception as e:
-                if config.DRY_RUN:
-                    logging.warning(f"Failed to initialize Gmail account {acc}, falling back to MockGmailClient for DRY_RUN: {e}")
-                    client = MockGmailClient(
+                if acc.get('type') == 'foss':
+                    client = FossMailClient(
+                        host=acc.get('host'),
+                        port=acc.get('port', 993),
+                        user=acc.get('user'),
+                        password=acc.get('password'),
+                        ssl=acc.get('ssl', True)
+                    )
+                else:
+                    client = GmailClient(
                         credentials_path=acc.get('credentials'),
                         token_path=acc.get('token')
                     )
+                gmail_clients.append(client)
+            except Exception as e:
+                if config.DRY_RUN:
+                    logging.warning(f"Failed to initialize account {acc}, falling back to Mock client for DRY_RUN: {e}")
+                    if acc.get('type') == 'foss':
+                        client = MockFossMailClient(
+                            host=acc.get('host'),
+                            port=acc.get('port', 993),
+                            user=acc.get('user'),
+                            password=acc.get('password'),
+                            ssl=acc.get('ssl', True)
+                        )
+                    else:
+                        client = MockGmailClient(
+                            credentials_path=acc.get('credentials'),
+                            token_path=acc.get('token')
+                        )
                     gmail_clients.append(client)
                 else:
                     logging.error(f"Failed to initialize account {acc}: {e}")
-                    logging.error("Ensure 'credentials.json' exists in the root or is provided via GMAIL_CREDENTIALS_CREDENTIALS_JSON env var.")
-                logging.error("Ensure 'credentials.json' exists in the root or is provided via GMAIL_CREDENTIALS_CREDENTIALS_JSON env var.")
 
         if not gmail_clients:
-            logging.error("No valid Gmail accounts could be initialized. Please check your credentials and configuration.")
+            logging.error("No valid mail accounts could be initialized. Please check your credentials and configuration.")
             logging.error("Refer to README.md for setup instructions and environment variable configuration.")
             sys.exit(1)
 

@@ -111,84 +111,50 @@ class EmailClassifier:
 
     def classify(self, message: Dict[str, Any]) -> Tuple[str, List[str]]:
         """
-        Determine the classification category and associated actions for an email message using the classifier's compiled rules.
+        Determine the classification category and associated actions for an email message.
         
-        Header-based rules are evaluated first (highest priority). If no header rule matches for a category, general regex patterns are tested against the sender and the combined subject, snippet, and body text. Matching stops at the first category that matches.
-        
+        Implements two-pass rule matching for strict priority:
+        1. Global Header Pass: Check all categories for matching header rules.
+        2. Global Pattern Pass: Check all categories for matching general patterns.
+        3. ML Fallback: If no rules match, use Naive Bayes prediction.
+
         Parameters:
-            message (dict): Email data expected to contain optional keys:
-                - 'snippet' (str): short message preview.
-                - 'body_text' (str): full message body (optional).
-                - 'payload' (dict): may contain 'headers' (list of dicts with 'name' and 'value') and 'parts'.
+            message (dict): Email data containing 'snippet', 'body_text', 'attachments', etc.
         
         Returns:
-            tuple: `(category, actions)` where `category` is the matched category name (str) and `actions` is the list of actions for that category. Returns `('INBOX', [])` if no rules match.
+            tuple: (category, actions)
         """
         snippet = message.get('snippet', '')
         payload = message.get('payload', {})
         headers = payload.get('headers', [])
+        attachments = " ".join(message.get('attachments', []))
 
         header_dict = {h['name'].lower(): h['value'] for h in headers}
         subject = header_dict.get('subject', '')
         sender = header_dict.get('from', '')
-
-        # Use body_text if provided, otherwise extract from payload
-        body = message.get('body_text')
-        if body is None:
-        # Use body_text if provided by the agent, else extract it
-        body = message.get('body_text')
-        if body is None:
-
-        # Extract body text if available (injected by the agent or helper)
         body = message.get('body_text', '')
-        if not body:
-            body = GmailClient._get_body_text(payload)
 
-        text_to_analyze = f"{subject} {snippet} {body}".strip()
+        text_to_analyze = f"{subject} {snippet} {body} {attachments}".strip()
 
+        # Phase 1: Header-based rules (highest global priority)
         for category, cat_config in self.rules.items():
-            # 1. Check Header Rules (High Priority)
             for hr in cat_config.get('header_rules', []):
                 val = header_dict.get(hr['name'])
                 if val and hr['pattern'].search(val):
                     return category, cat_config['actions']
 
-            # 2. Check General Patterns
+        # Phase 2: General pattern matching
+        for category, cat_config in self.rules.items():
             for pattern in cat_config['patterns']:
                 if pattern.search(sender) or pattern.search(text_to_analyze):
                     return category, cat_config['actions']
-        for category, config_rules in self.rules.items():
-            # 1. Check Header Rules (High Priority)
-            for hr in config_rules.get('header_rules', []):
-                val = header_dict.get(hr['name'])
-                if val and hr['pattern'].search(val):
-                    return category, config_rules['actions']
 
-            # 2. Check General Patterns
-            for pattern in config_rules['patterns']:
-                if pattern.search(sender) or pattern.search(text_to_analyze):
-                    return category, config_rules['actions']
-        for category, config_data in self.rules.items():
-            # 1. Check Header Rules (High Priority)
-            for hr in config_data.get('header_rules', []):
-                val = header_dict.get(hr['name'])
-                if val and hr['pattern'].search(val):
-                    return category, config_data['actions']
-
-            # 2. Check General Patterns
-            for pattern in config_data['patterns']:
-                if pattern.search(sender) or pattern.search(text_to_analyze):
-                    return category, config_data['actions']
-
-        # 3. ML Fallback
+        # Phase 3: ML Fallback
         if self.ml_model:
             try:
-                # Get probabilities
                 probs = self.ml_model.predict_proba([text_to_analyze])[0]
                 max_prob = max(probs)
-                if max_prob > config.ML_CONFIDENCE_THRESHOLD:  # Configurable Confidence threshold
                 if max_prob > config.ML_CONFIDENCE_THRESHOLD:
-                if max_prob > config.ML_CONFIDENCE_THRESHOLD:  # Confidence threshold
                     category = self.ml_model.classes_[probs.argmax()]
                     logging.info(f"ML Fallback: Classified message as {category} with confidence {max_prob:.2f}")
                     return category, self.rules[category]['actions']

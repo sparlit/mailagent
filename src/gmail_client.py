@@ -70,12 +70,10 @@ class GmailClient:
             return "unknown"
 
     @staticmethod
-    def _get_body_text(payload):
+    def _get_body_text(payload: Dict[str, Any]) -> str:
         """
-        Recursively extract text from a Gmail message payload.
-        Prioritizes text/plain, falls back to text/html.
         Recursively extract plain text from a Gmail message payload.
-        Fallbacks to text/html (stripped) if text/plain is not found.
+        Prioritizes text/plain, falls back to stripped text/html.
 
         Parameters:
             payload (dict): Gmail message payload or part.
@@ -85,11 +83,10 @@ class GmailClient:
         """
         body_text = ""
         html_content = ""
-        html_text = ""
         parts = payload.get('parts', [])
 
         if not parts:
-            mime_type = payload.get('mimeType')
+            mime_type = payload.get('mimeType', '')
             data = payload.get('body', {}).get('data', '')
             if data:
                 try:
@@ -97,16 +94,12 @@ class GmailClient:
                     if mime_type == 'text/html':
                         return re.sub('<[^<]+?>', ' ', decoded).strip()
                     return decoded
-                    if mime_type == 'text/plain':
-                        return decoded
-                    elif mime_type == 'text/html':
-                        return re.sub('<[^<]+?>', '', decoded)
                 except Exception:
                     pass
             return ""
 
         for part in parts:
-            mime_type = part.get('mimeType')
+            mime_type = part.get('mimeType', '')
             data = part.get('body', {}).get('data', '')
 
             if mime_type == 'text/plain' and data:
@@ -117,8 +110,6 @@ class GmailClient:
             elif mime_type == 'text/html' and data:
                 try:
                     html_content += base64.urlsafe_b64decode(data).decode('utf-8', errors='ignore')
-                    decoded_html = base64.urlsafe_b64decode(data).decode('utf-8', errors='ignore')
-                    html_text += re.sub('<[^<]+?>', '', decoded_html)
                 except Exception:
                     pass
             elif mime_type.startswith('multipart/'):
@@ -129,20 +120,27 @@ class GmailClient:
             return re.sub('<[^<]+?>', ' ', html_content).strip()
 
         return body_text.strip()
-        return body_text if body_text else html_text
-        # Fallback to HTML if no plain text was found
-        if not body_text:
-            for part in parts:
-                if part.get('mimeType') == 'text/html':
-                    data = part.get('body', {}).get('data', '')
-                    if data:
-                        try:
-                            html = base64.urlsafe_b64decode(data).decode('utf-8', errors='ignore')
-                            # Simple regex to strip HTML tags
-                            body_text += re.sub(r'<[^>]+>', '', html)
-                        except Exception:
-                            pass
-        return body_text
+
+    @staticmethod
+    def _get_attachments_info(payload: Dict[str, Any]) -> List[str]:
+        """
+        Recursively extract attachment filenames from a Gmail message payload.
+
+        Parameters:
+            payload (dict): Gmail message payload or part.
+
+        Returns:
+            list[str]: List of attachment filenames.
+        """
+        filenames = []
+        parts = payload.get('parts', [])
+        for part in parts:
+            filename = part.get('filename')
+            if filename:
+                filenames.append(filename)
+            if 'parts' in part:
+                filenames.extend(GmailClient._get_attachments_info(part))
+        return filenames
 
     def _load_credentials(self) -> Credentials:
         creds = None
@@ -385,6 +383,26 @@ class GmailClient:
                 'threadId': thread_id
             }
         ).execute()
+
+    @retry_with_backoff()
+    def unstar(self, message_id: str, user_id: str = 'me') -> Dict[str, Any]:
+        """
+        Remove the STARRED label from a message.
+
+        Returns:
+            dict: The Gmail API response.
+        """
+        return self._modify_message_labels(message_id, remove_label_ids=['STARRED'], user_id=user_id)
+
+    @retry_with_backoff()
+    def mark_important(self, message_id: str, user_id: str = 'me') -> Dict[str, Any]:
+        """
+        Add the IMPORTANT label to a message.
+
+        Returns:
+            dict: The Gmail API response.
+        """
+        return self._modify_message_labels(message_id, add_label_ids=['IMPORTANT'], user_id=user_id)
 
     @retry_with_backoff()
     def apply_labels(self, message_id: str, label_ids: Iterable[str], user_id: str = 'me') -> Optional[Dict[str, Any]]:

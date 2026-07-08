@@ -2,6 +2,7 @@ import sys
 import logging
 import signal
 from src.gmail_client import GmailClient, MockGmailClient
+from src.foss_client import FossMailClient, MockFossMailClient
 from src.classifier import EmailClassifier
 from src.agent import MailAgent
 from src.database import Database
@@ -27,27 +28,34 @@ def main():
         gmail_clients = []
 
         for acc in accounts:
+            acc_type = acc.get('type', 'gmail')
             try:
-                client = GmailClient(
-                    credentials_path=acc.get('credentials'),
-                    token_path=acc.get('token')
-                )
-                gmail_clients.append(client)
-            except Exception as e:
-                if config.DRY_RUN:
-                    logging.warning(f"Failed to initialize Gmail account {acc}, falling back to MockGmailClient for DRY_RUN: {e}")
-                    client = MockGmailClient(
+                if acc_type == 'gmail':
+                    client = GmailClient(
                         credentials_path=acc.get('credentials'),
                         token_path=acc.get('token')
                     )
+                else:
+                    client = FossMailClient(acc)
+                gmail_clients.append(client)
+            except Exception as e:
+                if config.DRY_RUN:
+                    logging.warning(f"Failed to initialize {acc_type} account {acc}, falling back to Mock for DRY_RUN: {e}")
+                    if acc_type == 'gmail':
+                        client = MockGmailClient(
+                            credentials_path=acc.get('credentials'),
+                            token_path=acc.get('token')
+                        )
+                    else:
+                        client = MockFossMailClient(acc)
                     gmail_clients.append(client)
                 else:
                     logging.error(f"Failed to initialize account {acc}: {e}")
-                    logging.error("Ensure 'credentials.json' exists in the root or is provided via GMAIL_CREDENTIALS_CREDENTIALS_JSON env var.")
-                logging.error("Ensure 'credentials.json' exists in the root or is provided via GMAIL_CREDENTIALS_CREDENTIALS_JSON env var.")
+                    if acc_type == 'gmail':
+                        logging.error("Ensure 'credentials.json' exists in the root or is provided via GMAIL_CREDENTIALS_CREDENTIALS_JSON env var.")
 
         if not gmail_clients:
-            logging.error("No valid Gmail accounts could be initialized. Please check your credentials and configuration.")
+            logging.error("No valid mail accounts could be initialized. Please check your credentials and configuration.")
             logging.error("Refer to README.md for setup instructions and environment variable configuration.")
             sys.exit(1)
 

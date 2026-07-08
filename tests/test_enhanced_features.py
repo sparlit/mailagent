@@ -68,7 +68,8 @@ def test_gmail_body_extraction_html():
 
     body = GmailClient._get_body_text(payload)
     # Regex strips tags: <div> -> empty, <b> -> empty, </b> -> empty, </div> -> empty
-    assert "Hello World" in body
+    # Refactored _get_body_text uses a space for replacement to prevent word merging.
+    assert "Hello  World" in body
     assert "<b>" not in body
 import re
 from src.config import ML_CONFIDENCE_THRESHOLD, MAX_MESSAGES_PER_CYCLE
